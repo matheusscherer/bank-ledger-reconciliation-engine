@@ -32,13 +32,20 @@ def generate_banking_datasets(n_records: int = 100_000, seed: int = 42):
     ])
     core_full = pl.concat([core_df, corrupted_df])
 
-    # Camara de Liquidacao: 99.800 batem exato, 150 tem divergencia de centavos, 50 faltam
-    clearing_df = core_df.head(99_950).with_columns([
-        pl.Series("ingestion_id", [str(uuid.uuid4()) for _ in range(99_950)]),
+    # Camara de Liquidacao proporcional ao lote (para 100k: 99.950 linhas, 150 divergencias, 50 faltantes)
+    missing_count = min(50, n_records // 2) if n_records < 100 else 50
+    clearing_count = max(0, n_records - missing_count)
+    mismatch_count = min(150, max(0, clearing_count - missing_count))
+
+    clearing_df = core_df.head(clearing_count).with_columns([
+        pl.Series("ingestion_id", [str(uuid.uuid4()) for _ in range(clearing_count)]),
         pl.lit("BACEN_SPI").alias("source_system")
     ])
 
-    mismatch_amounts = [round(a + 0.05, 2) if idx < 150 else a for idx, a in enumerate(clearing_df["amount"].to_list())]
+    mismatch_amounts = [
+        round(a + 0.05, 2) if idx < mismatch_count else a
+        for idx, a in enumerate(clearing_df["amount"].to_list())
+    ]
     clearing_df = clearing_df.with_columns(pl.Series("amount", mismatch_amounts))
 
     return core_full, clearing_df
