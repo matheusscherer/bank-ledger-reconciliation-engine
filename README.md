@@ -11,6 +11,8 @@ flowchart LR
     D -->|Invalid| F[(Quarantine DLQ)]
     E --> G[Polars + SQL Engine]
     G --> H[(Gold Layer Reconciliation Ledger)]
+
+
 ## Architecture Highlights
 
 1. **Vectorized Processing with Polars:** Uses **Polars** to validate, deduplicate, and hash large transaction batches without heavy single-thread memory bottlenecks.
