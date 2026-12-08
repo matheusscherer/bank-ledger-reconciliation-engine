@@ -50,3 +50,16 @@ CREATE TABLE IF NOT EXISTS gold.reconciliation_ledger (
 );
 
 CREATE INDEX idx_gold_recon_status_date ON gold.reconciliation_ledger(reconciliation_status, event_date);
+CREATE TABLE IF NOT EXISTS gold.reconciliation_runs (
+    run_id UUID PRIMARY KEY,
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    finished_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    total_core INTEGER NOT NULL,
+    total_clearing INTEGER NOT NULL,
+    matched_count INTEGER NOT NULL,
+    mismatch_count INTEGER NOT NULL,
+    missing_count INTEGER NOT NULL,
+    orphan_count INTEGER NOT NULL,
+    dlq_count INTEGER NOT NULL,
+    status VARCHAR(20) NOT NULL
+);

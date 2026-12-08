@@ -9,6 +9,20 @@ on:
 jobs:
   quality-and-reconciliation-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: de_bank
+          POSTGRES_PASSWORD: strong_ledger_password
+          POSTGRES_DB: financial_reconciliation
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python 3.12
@@ -19,5 +33,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run Pytest Suite (100k Throughput, LGPD & Idempotency)
+      - name: Initialize PostgreSQL Schema
+        env:
+          PGPASSWORD: strong_ledger_password
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_schema.sql
+      - name: Run Pytest Suite (100k Throughput, LGPD, Edge Cases & Postgres ACID)
+        env:
+          DATABASE_URL: postgresql://de_bank:strong_ledger_password@localhost:5432/financial_reconciliation
         run: pytest -v
