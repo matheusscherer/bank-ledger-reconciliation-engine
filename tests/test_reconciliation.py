@@ -1,4 +1,4 @@
-import os, time, psycopg, pytest
+import os, time, pytest
 import polars as pl
 from src.extract.mock_generator import generate_banking_datasets
 from src.transform.reconciliation_engine import apply_quality_and_lgpd, reconcile_ledgers
@@ -49,6 +49,7 @@ def test_cli_pipeline_dry_run():
     assert metrics["dlq_count"] == 50
 @pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not configured")
 def test_postgres_acid_upsert_idempotency():
+    import psycopg
     dsn = os.environ["DATABASE_URL"]
     metrics = run_pipeline(n_records=200, persist=True, dsn=dsn)
     assert metrics["status"] == "SUCCESS"

@@ -38,7 +38,7 @@ jobs:
           PGPASSWORD: strong_ledger_password
         run: |
           sudo apt-get update && sudo apt-get install -y postgresql-client
-          psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_schema.sql
+          psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_medallion.sql
       - name: Run Pytest Suite (100k Throughput, LGPD, Edge Cases & Postgres ACID)
         env:
           DATABASE_URL: postgresql://de_bank:strong_ledger_password@localhost:5432/financial_reconciliation
