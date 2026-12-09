@@ -2,9 +2,12 @@ name: Banking Data Engineering CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   quality-and-reconciliation-tests:
@@ -14,32 +17,31 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: de_bank
-          POSTGRES_PASSWORD: strong_ledger_password
+          POSTGRES_PASSWORD: ci-only-test-password
           POSTGRES_DB: financial_reconciliation
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U de_bank -d financial_reconciliation"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+    env:
+      DATABASE_URL: postgresql://de_bank:ci-only-test-password@localhost:5432/financial_reconciliation
+      PAYER_DOC_HMAC_KEY: ci-only-test-key-not-for-production
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Initialize PostgreSQL Schema
+      - name: Initialize PostgreSQL schema
+        run: psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_medallion.sql
         env:
-          PGPASSWORD: strong_ledger_password
-        run: |
-          sudo apt-get update && sudo apt-get install -y postgresql-client
-          psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_medallion.sql
-      - name: Run Pytest Suite (100k Throughput, LGPD, Edge Cases & Postgres ACID)
-        env:
-          DATABASE_URL: postgresql://de_bank:strong_ledger_password@localhost:5432/financial_reconciliation
+          PGPASSWORD: ci-only-test-password
+      - name: Run pytest suite
         run: pytest -v
