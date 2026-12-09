@@ -66,7 +66,7 @@ def apply_quality_and_lgpd(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame
 
     valid_df = (
         protected_df.filter(valid_mask)
-        .sort("event_timestamp", maintain_order=True)
+        .sort(["event_timestamp", "amount", "payer_doc_hash"], maintain_order=True)
         .unique(
             subset=["end_to_end_id", "source_system", "event_date"],
             keep="last",
