@@ -85,9 +85,11 @@ def run_pipeline(
         logger.info("pipeline_completed", extra={"data": metrics})
         return metrics
     except Exception as exc:
-        logger.exception(
+        logger.error(
             "pipeline_failed",
-            extra={"data": {"run_id": run_id, "error": str(exc)}},
+            extra={
+                "data": {"run_id": run_id, "error_type": type(exc).__name__}
+            },
         )
         raise
 
