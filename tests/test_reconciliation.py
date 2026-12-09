@@ -156,7 +156,7 @@ def test_orphan_clearing_and_deterministic_duplicate_resolution():
     )
 
 
-def test_pipeline_does_not_log_exception_content(monkeypatch, capsys):
+def test_pipeline_does_not_log_exception_content(monkeypatch, caplog):
     import src.main as pipeline
 
     private_value = "SYNTHETIC-DOC-DO-NOT-LOG"
@@ -168,10 +168,16 @@ def test_pipeline_does_not_log_exception_content(monkeypatch, capsys):
     with pytest.raises(RuntimeError):
         run_pipeline(n_records=1)
 
-    logged_output = capsys.readouterr().out
-    assert private_value not in logged_output
-    assert '"error_type": "RuntimeError"' in logged_output
-
+    records = [
+        record for record in caplog.records if record.getMessage() == "pipeline_failed"
+    ]
+    assert len(records) == 1
+    assert records[0].data == {
+        "run_id": records[0].data["run_id"],
+        "error_type": "RuntimeError",
+    }
+    assert private_value not in str(records[0].data)
+    assert records[0].exc_info is None
 
 def test_cli_pipeline_dry_run():
     metrics = run_pipeline(n_records=500, persist=False)
