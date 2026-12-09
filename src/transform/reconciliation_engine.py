@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-PAYER_DOC_HMAC_KEY_ENV = "PAYER_DOC_HMAC_KEY"
+DATA_IDENTIFIER_HMAC_KEY_ENV = "DATA_IDENTIFIER_HMAC_KEY"
 
 
 def hash_identifier(
@@ -21,9 +21,9 @@ def hash_identifier(
     if value is None:
         return None
 
-    key = secret or os.getenv(PAYER_DOC_HMAC_KEY_ENV)
+    key = secret or os.getenv(DATA_IDENTIFIER_HMAC_KEY_ENV)
     if not key:
-        raise RuntimeError(f"{PAYER_DOC_HMAC_KEY_ENV} must be configured")
+        raise RuntimeError(f"{DATA_IDENTIFIER_HMAC_KEY_ENV} must be configured")
 
     message = f"{purpose}\0{value}".encode("utf-8")
     return hmac.new(key.encode("utf-8"), message, hashlib.sha256).hexdigest()
