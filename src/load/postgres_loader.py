@@ -86,7 +86,10 @@ def insert_dlq_events(dlq_df: pl.DataFrame, dsn: str | None = None) -> int:
         source_system = row.get("source_system", "UNKNOWN")
         reason = row["rejection_reason"]
         raw_payload = json.dumps(row, sort_keys=True, default=str)
-        fingerprint = _event_fingerprint(source_system, row, reason)
+        fingerprint_payload = {
+            key: value for key, value in row.items() if key != "ingestion_id"
+        }
+        fingerprint = _event_fingerprint(source_system, fingerprint_payload, reason)
         batch.append((source_system, raw_payload, reason, fingerprint))
 
     with psycopg.connect(_resolve_dsn(dsn)) as conn:
