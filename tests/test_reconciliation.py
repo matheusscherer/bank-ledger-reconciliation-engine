@@ -5,7 +5,6 @@ import polars as pl
 import pytest
 
 from src.extract.mock_generator import generate_banking_datasets
-from src.load.postgres_loader import upsert_gold_ledger
 from src.main import run_pipeline
 from src.transform.reconciliation_engine import (
     apply_quality_and_lgpd,
@@ -42,7 +41,7 @@ def test_end_to_end_banking_reconciliation():
     assert "payer_doc_hash" in core_silver.columns
     assert "payer_doc_hash" in core_dlq.columns
     assert len(core_silver["payer_doc_hash"][0]) == 64
-    assert len(clearing_dlq) >= 0
+    assert "payer_doc" not in clearing_dlq.columns
 
     status_counts = dict(
         gold_ledger.group_by("reconciliation_status").len().iter_rows()
