@@ -11,7 +11,7 @@ def generate_banking_datasets(n_records: int = 100_000, seed: int = 42):
     rails = [rng.choice(["PIX", "PIX", "PIX", "TED"]) for _ in range(n_records)]
     amounts = [round(rng.uniform(10.0, 15000.0), 2) for _ in range(n_records)]
     cpfs = [f"SYNTHETIC-DOC-{i:010d}" for i in range(n_records)]
-    timestamps = [f"{today}T{random.randint(0,23):02d}:{random.randint(0,59):02d}:00Z" for _ in range(n_records)]
+    timestamps = [f"{today}T{rng.randint(0,23):02d}:{rng.randint(0,59):02d}:00Z" for _ in range(n_records)]
 
     core_df = pl.DataFrame({
         "ingestion_id": [str(uuid.uuid4()) for _ in range(n_records)],
