@@ -85,10 +85,10 @@ def insert_dlq_events(dlq_df: pl.DataFrame, dsn: str | None = None) -> int:
     for row in dlq_df.iter_rows(named=True):
         source_system = row.get("source_system", "UNKNOWN")
         reason = row["rejection_reason"]
-        raw_payload = json.dumps(row, sort_keys=True, default=str)
         fingerprint_payload = {
             key: value for key, value in row.items() if key != "ingestion_id"
         }
+        raw_payload = json.dumps(fingerprint_payload, sort_keys=True, default=str)
         fingerprint = _event_fingerprint(source_system, fingerprint_payload, reason)
         batch.append((source_system, raw_payload, reason, fingerprint))
 
