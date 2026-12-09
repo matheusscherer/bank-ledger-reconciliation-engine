@@ -40,7 +40,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Initialize PostgreSQL schema
-        run: psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_medallion.sql
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql -h localhost -U de_bank -d financial_reconciliation -f sql/01_init_medallion.sql
         env:
           PGPASSWORD: ci-only-test-password
       - name: Run pytest suite
