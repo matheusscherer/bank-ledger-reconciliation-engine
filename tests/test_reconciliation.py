@@ -61,6 +61,28 @@ def test_payer_documents_and_transaction_ids_are_pseudonymized():
     )
 
 
+def test_duplicate_tie_breaking_is_independent_of_input_order():
+    raw = pl.DataFrame(
+        {
+            "end_to_end_id": ["E001", "E001"],
+            "event_date": ["2026-12-08", "2026-12-08"],
+            "payment_rail": ["PIX", "PIX"],
+            "amount": [100.0, 102.0],
+            "payer_doc": ["SYNTHETIC-DOC-001", "SYNTHETIC-DOC-002"],
+            "event_timestamp": [
+                "2026-12-08T10:00:00Z",
+                "2026-12-08T10:00:00Z",
+            ],
+            "source_system": ["CORE_BANKING", "CORE_BANKING"],
+        }
+    )
+
+    forward, _ = apply_quality_and_lgpd(raw)
+    reverse, _ = apply_quality_and_lgpd(raw.reverse())
+
+    assert forward["amount"][0] == 102.0
+    assert forward.equals(reverse)
+
 def test_end_to_end_banking_reconciliation():
     started = time.perf_counter()
     core_raw, clearing_raw = generate_banking_datasets(n_records=100_000)
