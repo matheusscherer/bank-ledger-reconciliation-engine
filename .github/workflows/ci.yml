@@ -28,7 +28,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://de_bank:ci-only-test-password@localhost:5432/financial_reconciliation
-      PAYER_DOC_HMAC_KEY: ci-only-test-key-not-for-production
+      DATA_IDENTIFIER_HMAC_KEY: ci-only-test-key-not-for-production
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python 3.12
