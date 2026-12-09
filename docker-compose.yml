@@ -3,15 +3,15 @@ services:
     image: postgres:16-alpine
     container_name: bank_ledger_postgres
     environment:
-      POSTGRES_USER: de_bank
-      POSTGRES_PASSWORD: strong_ledger_password
-      POSTGRES_DB: financial_reconciliation
+      POSTGRES_USER: ${POSTGRES_USER:-de_bank}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: ${POSTGRES_DB:-financial_reconciliation}
     ports:
       - "5432:5432"
     volumes:
       - ./sql:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U de_bank -d financial_reconciliation"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-de_bank} -d ${POSTGRES_DB:-financial_reconciliation}"]
       interval: 5s
       timeout: 5s
       retries: 5

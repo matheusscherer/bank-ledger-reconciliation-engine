@@ -4,14 +4,14 @@ import random
 from datetime import datetime, timezone
 
 def generate_banking_datasets(n_records: int = 100_000, seed: int = 42):
-    random.seed(seed)
+    rng = random.Random(seed)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     e2e_ids = [f"E00000000{today.replace('-', '')}{i:010d}" for i in range(n_records)]
-    rails = [random.choice(["PIX", "PIX", "PIX", "TED"]) for _ in range(n_records)]
-    amounts = [round(random.uniform(10.0, 15000.0), 2) for _ in range(n_records)]
-    cpfs = [f"{random.randint(10000000000, 99999999999)}" for _ in range(n_records)]
-    timestamps = [f"{today}T{random.randint(0,23):02d}:{random.randint(0,59):02d}:00Z" for _ in range(n_records)]
+    rails = [rng.choice(["PIX", "PIX", "PIX", "TED"]) for _ in range(n_records)]
+    amounts = [round(rng.uniform(10.0, 15000.0), 2) for _ in range(n_records)]
+    cpfs = [f"SYNTHETIC-DOC-{i:010d}" for i in range(n_records)]
+    timestamps = [f"{today}T{rng.randint(0,23):02d}:{rng.randint(0,59):02d}:00Z" for _ in range(n_records)]
 
     core_df = pl.DataFrame({
         "ingestion_id": [str(uuid.uuid4()) for _ in range(n_records)],
