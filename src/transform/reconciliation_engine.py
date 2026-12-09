@@ -11,20 +11,31 @@ load_dotenv()
 PAYER_DOC_HMAC_KEY_ENV = "PAYER_DOC_HMAC_KEY"
 
 
-def hash_pii(doc: Optional[str], secret: Optional[str] = None) -> Optional[str]:
-    """Pseudonymize a document with a keyed hash; never use a source-code salt."""
-    if doc is None:
+def hash_identifier(
+    value: Optional[str],
+    *,
+    purpose: str,
+    secret: Optional[str] = None,
+) -> Optional[str]:
+    """Pseudonymize an identifier with a purpose-scoped keyed hash."""
+    if value is None:
         return None
 
     key = secret or os.getenv(PAYER_DOC_HMAC_KEY_ENV)
     if not key:
         raise RuntimeError(f"{PAYER_DOC_HMAC_KEY_ENV} must be configured")
 
-    return hmac.new(key.encode("utf-8"), doc.encode("utf-8"), hashlib.sha256).hexdigest()
+    message = f"{purpose}\0{value}".encode("utf-8")
+    return hmac.new(key.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+
+def hash_pii(doc: Optional[str], secret: Optional[str] = None) -> Optional[str]:
+    """Pseudonymize a payer document using a dedicated HMAC context."""
+    return hash_identifier(doc, purpose="payer_doc", secret=secret)
 
 
 def apply_quality_and_lgpd(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """Validate required fields, pseudonymize PII, and separate valid and rejected rows."""
+    """Validate required fields, pseudonymize identifiers, and split valid/rejected rows."""
     required_columns = {
         "amount",
         "end_to_end_id",
@@ -38,11 +49,20 @@ def apply_quality_and_lgpd(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame
         raise ValueError(f"Missing required columns: {sorted(missing_columns)}")
 
     valid_mask = (pl.col("amount") > 0) & pl.col("end_to_end_id").is_not_null()
-    protected_df = df.with_columns(
-        pl.col("payer_doc")
-        .map_elements(hash_pii, return_dtype=pl.Utf8)
-        .alias("payer_doc_hash")
-    ).drop("payer_doc")
+    protected_df = (
+        df.with_columns(
+            pl.col("payer_doc")
+            .map_elements(hash_pii, return_dtype=pl.Utf8)
+            .alias("payer_doc_hash"),
+            pl.col("end_to_end_id")
+            .map_elements(
+                lambda value: hash_identifier(value, purpose="end_to_end_id"),
+                return_dtype=pl.Utf8,
+            )
+            .alias("end_to_end_id"),
+        )
+        .drop("payer_doc")
+    )
 
     valid_df = (
         protected_df.filter(valid_mask)
@@ -64,7 +84,7 @@ def apply_quality_and_lgpd(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame
 def reconcile_ledgers(
     core_silver: pl.DataFrame, clearing_silver: pl.DataFrame
 ) -> pl.DataFrame:
-    """Full-join transactions on their stable ID and business event date."""
+    """Full-join pseudonymized transactions on ID and business event date."""
     joined = core_silver.join(
         clearing_silver,
         on=["end_to_end_id", "event_date"],
