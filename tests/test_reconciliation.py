@@ -17,7 +17,7 @@ from src.transform.reconciliation_engine import (
 
 @pytest.fixture(autouse=True)
 def configure_test_hmac_key(monkeypatch):
-    monkeypatch.setenv("PAYER_DOC_HMAC_KEY", "pytest-only-secret-key")
+    monkeypatch.setenv("DATA_IDENTIFIER_HMAC_KEY", "pytest-only-secret-key")
 
 
 def test_hash_pii_uses_a_secret_key():
