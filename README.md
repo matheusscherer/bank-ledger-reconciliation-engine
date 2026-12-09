@@ -26,7 +26,7 @@ The SQL file also defines partitioned Bronze and Silver tables as a schema found
 
 ## Reliability and privacy controls
 
-- Latest event timestamp wins for duplicate source records with the same transaction ID, source, and event date.
+- Latest event timestamp wins for duplicate source records with the same transaction ID, source, and event date; amount and pseudonymized document provide stable tie-breakers when timestamps match.
 - Gold rows use `(end_to_end_id, event_date)` as their key and are upserted, so rerunning the same input updates the same ledger rows.
 - Quarantine events receive a deterministic fingerprint; repeated rejected events are inserted once.
 - Payer documents and transaction IDs are converted with purpose-scoped HMAC-SHA-256 using `DATA_IDENTIFIER_HMAC_KEY`; the raw values are removed before valid or rejected rows continue. The shared key context for transaction IDs preserves cross-source matching, while separate purpose labels prevent token reuse between fields.
