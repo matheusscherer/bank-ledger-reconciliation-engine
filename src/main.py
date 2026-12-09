@@ -6,10 +6,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
 from src.extract.mock_generator import generate_banking_datasets
 from src.load.postgres_loader import (
     DB_DSN,
