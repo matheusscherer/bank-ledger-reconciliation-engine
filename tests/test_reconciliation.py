@@ -1,4 +1,5 @@
 import os
+import re
 import time
 
 import polars as pl
@@ -8,6 +9,7 @@ from src.extract.mock_generator import generate_banking_datasets
 from src.main import run_pipeline
 from src.transform.reconciliation_engine import (
     apply_quality_and_lgpd,
+    hash_identifier,
     hash_pii,
     reconcile_ledgers,
 )
@@ -19,11 +21,44 @@ def configure_test_hmac_key(monkeypatch):
 
 
 def test_hash_pii_uses_a_secret_key():
-    token = hash_pii("12345678901", secret="first-test-key")
+    token = hash_pii("SYNTHETIC-DOC-001", secret="first-test-key")
 
-    assert token == hash_pii("12345678901", secret="first-test-key")
-    assert token != hash_pii("12345678901", secret="second-test-key")
+    assert token == hash_pii("SYNTHETIC-DOC-001", secret="first-test-key")
+    assert token != hash_pii("SYNTHETIC-DOC-001", secret="second-test-key")
     assert len(token) == 64
+
+
+def test_payer_documents_and_transaction_ids_are_pseudonymized():
+    raw = pl.DataFrame(
+        {
+            "end_to_end_id": ["E001", "E002"],
+            "event_date": ["2026-12-08", "2026-12-08"],
+            "payment_rail": ["PIX", "PIX"],
+            "amount": [100.0, -1.0],
+            "payer_doc": ["SYNTHETIC-DOC-001", "SYNTHETIC-DOC-002"],
+            "event_timestamp": [
+                "2026-12-08T10:00:00Z",
+                "2026-12-08T10:01:00Z",
+            ],
+            "source_system": ["CORE_BANKING", "CORE_BANKING"],
+        }
+    )
+
+    valid, rejected = apply_quality_and_lgpd(raw)
+    serialized_outputs = valid.write_json() + rejected.write_json()
+
+    assert "payer_doc" not in valid.columns
+    assert "payer_doc" not in rejected.columns
+    assert "SYNTHETIC-DOC-" not in serialized_outputs
+    assert "E001" not in serialized_outputs
+    assert "E002" not in serialized_outputs
+    assert valid["payer_doc_hash"][0] == hash_pii("SYNTHETIC-DOC-001")
+    assert valid["end_to_end_id"][0] == hash_identifier(
+        "E001", purpose="end_to_end_id"
+    )
+    assert rejected["end_to_end_id"][0] == hash_identifier(
+        "E002", purpose="end_to_end_id"
+    )
 
 
 def test_end_to_end_banking_reconciliation():
@@ -41,6 +76,7 @@ def test_end_to_end_banking_reconciliation():
     assert "payer_doc_hash" in core_silver.columns
     assert "payer_doc_hash" in core_dlq.columns
     assert len(core_silver["payer_doc_hash"][0]) == 64
+    assert len(core_silver["end_to_end_id"][0]) == 64
     assert "payer_doc" not in clearing_dlq.columns
 
     status_counts = dict(
@@ -75,7 +111,7 @@ def test_orphan_clearing_and_deterministic_duplicate_resolution():
             "event_date": ["2026-12-08", "2026-12-08"],
             "payment_rail": ["PIX", "PIX"],
             "amount": [100.0, 102.0],
-            "payer_doc": ["12345678901", "12345678901"],
+            "payer_doc": ["SYNTHETIC-DOC-001", "SYNTHETIC-DOC-001"],
             "event_timestamp": [
                 "2026-12-08T10:00:00Z",
                 "2026-12-08T10:02:00Z",
@@ -89,7 +125,7 @@ def test_orphan_clearing_and_deterministic_duplicate_resolution():
             "event_date": ["2026-12-08", "2026-12-08"],
             "payment_rail": ["PIX", "PIX"],
             "amount": [102.0, 250.0],
-            "payer_doc": ["12345678901", "98765432100"],
+            "payer_doc": ["SYNTHETIC-DOC-001", "SYNTHETIC-DOC-002"],
             "event_timestamp": [
                 "2026-12-08T10:02:00Z",
                 "2026-12-08T10:03:00Z",
@@ -105,11 +141,35 @@ def test_orphan_clearing_and_deterministic_duplicate_resolution():
 
     gold = reconcile_ledgers(core_silver, clearing_silver)
     statuses = dict(
-        zip(gold["end_to_end_id"].to_list(), gold["reconciliation_status"].to_list())
+        zip(
+            gold["end_to_end_id"].to_list(),
+            gold["reconciliation_status"].to_list(),
+        )
     )
-    assert statuses["E001"] == "MATCHED"
-    assert statuses["E999"] == "ORPHAN_CLEARING"
-    assert gold.filter(pl.col("end_to_end_id") == "E999")["event_date"][0] == "2026-12-08"
+    e001 = hash_identifier("E001", purpose="end_to_end_id")
+    e999 = hash_identifier("E999", purpose="end_to_end_id")
+    assert statuses[e001] == "MATCHED"
+    assert statuses[e999] == "ORPHAN_CLEARING"
+    assert (
+        gold.filter(pl.col("end_to_end_id") == e999)["event_date"][0]
+        == "2026-12-08"
+    )
+
+
+def test_pipeline_does_not_log_exception_content(monkeypatch, caplog):
+    import src.main as pipeline
+
+    private_value = "SYNTHETIC-DOC-DO-NOT-LOG"
+
+    def fail_generation(*args, **kwargs):
+        raise RuntimeError(private_value)
+
+    monkeypatch.setattr(pipeline, "generate_banking_datasets", fail_generation)
+    with pytest.raises(RuntimeError):
+        run_pipeline(n_records=1)
+
+    assert private_value not in caplog.text
+    assert '"error_type": "RuntimeError"' in caplog.text
 
 
 def test_cli_pipeline_dry_run():
@@ -124,6 +184,14 @@ def test_postgres_upsert_and_dlq_are_idempotent():
     import psycopg
 
     dsn = os.environ["DATABASE_URL"]
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            "TRUNCATE TABLE gold.reconciliation_runs, "
+            "gold.reconciliation_ledger, quarantine.dead_letter_events "
+            "RESTART IDENTITY"
+        )
+        conn.commit()
+
     first_metrics = run_pipeline(n_records=200, persist=True, dsn=dsn)
     with psycopg.connect(dsn) as conn:
         first_ledger_count = conn.execute(
@@ -132,6 +200,19 @@ def test_postgres_upsert_and_dlq_are_idempotent():
         first_dlq_count = conn.execute(
             "SELECT COUNT(*) FROM quarantine.dead_letter_events"
         ).fetchone()[0]
+        raw_payloads = [
+            row[0]
+            for row in conn.execute(
+                "SELECT raw_payload::text FROM quarantine.dead_letter_events"
+            ).fetchall()
+        ]
+        identifiers = conn.execute(
+            "SELECT end_to_end_id FROM gold.reconciliation_ledger LIMIT 5"
+        ).fetchall()
+
+    assert all("SYNTHETIC-DOC-" not in payload for payload in raw_payloads)
+    assert all('"E00000000' not in payload for payload in raw_payloads)
+    assert all(re.fullmatch(r"[0-9a-f]{64}", row[0]) for row in identifiers)
 
     second_metrics = run_pipeline(n_records=200, persist=True, dsn=dsn)
     with psycopg.connect(dsn) as conn:
@@ -147,5 +228,5 @@ def test_postgres_upsert_and_dlq_are_idempotent():
 
     assert first_metrics["status"] == second_metrics["status"] == "SUCCESS"
     assert ledger_count == first_ledger_count == 200
-    assert dlq_count == first_dlq_count
+    assert dlq_count == first_dlq_count == 50
     assert run_count == 2
